@@ -94,7 +94,11 @@ struct DiffState {
     double lastMtimeCheck = 0.0;
 };
 
-enum class ThemeId { Dark, Light, Kanagawa };
+enum class ThemeId {
+    Dark, Light, Kanagawa,
+    Dracula, Nord, GruvboxDark, SolarizedDark, SolarizedLight, TokyoNight,
+    CatppuccinMocha, CatppuccinLatte, OneDark, RosePine
+};
 
 enum class ModalKind { None, Commit, Discard, Pull, Stash, Unstash, AutoCheckoutInfo, StageDeletes, GoBack };
 

@@ -92,6 +92,7 @@ const char* ThemeName(ThemeId t);
 const char* ThemeKey(ThemeId t);
 bool ThemeFromKey(const std::string& key, ThemeId& out);
 bool ThemeIsDark(ThemeId t);
+const std::vector<ThemeId>& AllThemes();  // in the order the picker shows them
 
 // Older names, kept so call sites read naturally. All map onto the palette.
 inline ImVec4 ColAdded()   { return pal::Success; }

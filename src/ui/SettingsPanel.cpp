@@ -128,9 +128,9 @@ void DrawSettingsPanel(AppState& st) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Theme");
     ImGui::SameLine(0, Px(12));
-    ImGui::SetNextItemWidth(Px(140));
+    ImGui::SetNextItemWidth(Px(170));
     if (ImGui::BeginCombo("##theme", ThemeName(st.theme))) {
-        for (ThemeId t : {ThemeId::Dark, ThemeId::Light, ThemeId::Kanagawa}) {
+        for (ThemeId t : AllThemes()) {
             const bool selected = t == st.theme;
             if (ImGui::Selectable(ThemeName(t), selected) && !selected) {
                 st.theme = t;

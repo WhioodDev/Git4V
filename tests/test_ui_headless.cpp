@@ -461,6 +461,23 @@ TEST(UI_update_version_and_release_parsing) {
     CHECK(!ui::ParseLatestRelease(evil, r));
 }
 
+TEST(UI_all_themes_valid) {
+    auto luma = [](const ImVec4& c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; };
+    CHECK(ui::AllThemes().size() >= 13);
+    std::set<std::string> keys, names;
+    for (ThemeId t : ui::AllThemes()) {
+        ThemeId back = ThemeId::Dark;
+        CHECK(ui::ThemeFromKey(ui::ThemeKey(t), back) && back == t);
+        CHECK(keys.insert(ui::ThemeKey(t)).second && names.insert(ui::ThemeName(t)).second);
+        ui::SetPalette(t);
+        // readable: text clearly differs from the background, light themes really are light
+        CHECK(std::fabs(luma(ui::pal::TextPrimary) - luma(ui::pal::BgPanel)) > 0.35f);
+        CHECK((luma(ui::pal::BgPanel) < 0.5f) == ui::ThemeIsDark(t));
+        CHECK(std::fabs(luma(ui::pal::Accent) - luma(ui::pal::OnAccent)) > 0.25f);
+    }
+    ui::SetPalette(ThemeId::Dark);
+}
+
 TEST(UI_make_files_read_only) {
     namespace fs = std::filesystem;
     const fs::path root = fs::temp_directory_path() / "gitp4_test_readonly";

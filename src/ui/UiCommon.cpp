@@ -362,35 +362,140 @@ const Palette kKanagawa = {
     Hex(0x9CABCA),
     Hex(0x1A1A22),
     Hex(0x54546D)};
+// ---- generated themes -----------------------------------------------------------------
+// The popular editor colour schemes below are described by a handful of base colours; the other
+// ~35 palette entries (hovers, borders, diff tints, ...) are derived by mixing those, so every
+// theme has the same structure as the hand-tuned ones above.
+ImVec4 Mix(ImVec4 a, ImVec4 b, float t) {
+    return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 1.0f);
+}
+float Luma(ImVec4 c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; }
+
+struct Base {
+    bool dark;
+    uint32_t app, panel, elevated, text, accent, success, warn, danger, purple;
+};
+
+Palette MakePalette(const Base& b) {
+    const ImVec4 black = Hex(0x000000), white = Hex(0xFFFFFF);
+    const ImVec4 app = Hex(b.app), panel = Hex(b.panel), elev = Hex(b.elevated), text = Hex(b.text);
+    const ImVec4 accent = Hex(b.accent), success = Hex(b.success), warn = Hex(b.warn), danger = Hex(b.danger);
+    const float sel = b.dark ? 0.26f : 0.18f;
+    Palette p{};
+    p.BgApp = app;
+    p.BgPanel = panel;
+    p.BgElevated = elev;
+    p.BgInput = b.dark ? Mix(app, black, 0.22f) : Mix(app, white, 0.6f);
+    p.BgInputHover = Mix(p.BgInput, panel, 0.45f);
+    p.BgHover = Mix(panel, text, 0.07f);
+    p.BgActive = Mix(panel, text, 0.12f);
+    p.BgSelected = Mix(panel, accent, sel);
+    p.BgSelectedPressed = Mix(panel, accent, sel + 0.08f);
+    p.BgSelectedUnfocused = Mix(panel, text, 0.09f);
+    p.Skeleton = Mix(panel, text, 0.06f);
+    p.BorderSubtle = Mix(panel, text, 0.08f);
+    p.BorderStrong = Mix(panel, text, 0.16f);
+    p.TextPrimary = text;
+    p.TextSecondary = Mix(text, panel, 0.25f);
+    p.TextMuted = Mix(text, panel, 0.52f);
+    p.TextDisabled = Mix(text, panel, 0.70f);
+    p.Accent = accent;
+    p.AccentHover = Mix(accent, white, 0.16f);
+    p.AccentPressed = Mix(accent, black, 0.2f);
+    p.OnAccent = Luma(accent) > 0.5f ? app : white;
+    p.Success = success;
+    p.Warn = warn;
+    p.Danger = danger;
+    p.Renamed = Hex(b.purple);
+    p.DangerButton = Mix(danger, black, 0.15f);
+    p.DangerButtonHover = danger;
+    p.DangerBannerBg = Mix(panel, danger, b.dark ? 0.14f : 0.10f);
+    p.WarnBannerBg = Mix(panel, warn, b.dark ? 0.14f : 0.12f);
+    p.Button = Mix(panel, text, 0.09f);
+    p.ButtonHover = Mix(panel, text, 0.15f);
+    p.ButtonActive = Mix(panel, text, 0.21f);
+    p.ScrollGrab = Mix(panel, text, 0.18f);
+    p.ScrollGrabHover = Mix(panel, text, 0.28f);
+    p.ScrollGrabActive = Mix(panel, text, 0.38f);
+    p.ModalDim = b.dark ? Hex(0x000000, 0.55f) : Hex(b.text, 0.35f);
+    p.TextSelBg = Hex(b.accent, 0.30f);
+    p.DiffAddLine = Mix(app, success, 0.10f);
+    p.DiffAddGutter = Mix(app, success, 0.17f);
+    p.DiffAddWord = Mix(app, success, 0.32f);
+    p.DiffDelLine = Mix(app, danger, 0.10f);
+    p.DiffDelGutter = Mix(app, danger, 0.17f);
+    p.DiffDelWord = Mix(app, danger, 0.32f);
+    p.DiffHunkBg = Mix(app, accent, 0.10f);
+    p.DiffHunkText = p.TextSecondary;
+    p.DiffGutterBg = Mix(app, panel, 0.6f);
+    p.DiffLineNo = Mix(text, panel, 0.58f);
+    return p;
+}
+
+//                          dark    app       panel     elevated  text      accent    success   warn      danger    purple
+const Palette kDracula   = MakePalette({true,  0x21222C, 0x282A36, 0x343746, 0xF8F8F2, 0xBD93F9, 0x50FA7B, 0xFFB86C, 0xFF5555, 0xFF79C6});
+const Palette kNord      = MakePalette({true,  0x292E39, 0x2E3440, 0x3B4252, 0xD8DEE9, 0x88C0D0, 0xA3BE8C, 0xEBCB8B, 0xBF616A, 0xB48EAD});
+const Palette kGruvbox   = MakePalette({true,  0x1D2021, 0x282828, 0x3C3836, 0xEBDBB2, 0x83A598, 0xB8BB26, 0xFABD2F, 0xFB4934, 0xD3869B});
+const Palette kSolarDark = MakePalette({true,  0x00212B, 0x002B36, 0x073642, 0x93A1A1, 0x268BD2, 0x859900, 0xB58900, 0xDC322F, 0x6C71C4});
+const Palette kSolarLight= MakePalette({false, 0xEEE8D5, 0xFDF6E3, 0xFFFBEA, 0x586E75, 0x268BD2, 0x859900, 0xB58900, 0xDC322F, 0x6C71C4});
+const Palette kTokyo     = MakePalette({true,  0x16161E, 0x1A1B26, 0x24283B, 0xC0CAF5, 0x7AA2F7, 0x9ECE6A, 0xE0AF68, 0xF7768E, 0xBB9AF7});
+const Palette kMocha     = MakePalette({true,  0x181825, 0x1E1E2E, 0x313244, 0xCDD6F4, 0x89B4FA, 0xA6E3A1, 0xF9E2AF, 0xF38BA8, 0xCBA6F7});
+const Palette kLatte     = MakePalette({false, 0xE6E9EF, 0xEFF1F5, 0xFCFCFD, 0x4C4F69, 0x1E66F5, 0x40A02B, 0xDF8E1D, 0xD20F39, 0x8839EF});
+const Palette kOneDark   = MakePalette({true,  0x21252B, 0x282C34, 0x333842, 0xABB2BF, 0x61AFEF, 0x98C379, 0xE5C07B, 0xE06C75, 0xC678DD});
+const Palette kRosePine  = MakePalette({true,  0x191724, 0x1F1D2E, 0x26233A, 0xE0DEF4, 0xC4A7E7, 0x9CCFD8, 0xF6C177, 0xEB6F92, 0x31748F});
+
+struct ThemeInfo {
+    ThemeId id;
+    const char* name;
+    const char* key;
+    bool dark;
+    const Palette* palette;
+};
+const ThemeInfo kThemes[] = {
+    {ThemeId::Dark, "Dark", "dark", true, &kDark},
+    {ThemeId::Light, "Light", "light", false, &kLight},
+    {ThemeId::Kanagawa, "Kanagawa", "kanagawa", true, &kKanagawa},
+    {ThemeId::Dracula, "Dracula", "dracula", true, &kDracula},
+    {ThemeId::Nord, "Nord", "nord", true, &kNord},
+    {ThemeId::GruvboxDark, "Gruvbox Dark", "gruvbox", true, &kGruvbox},
+    {ThemeId::SolarizedDark, "Solarized Dark", "solarized-dark", true, &kSolarDark},
+    {ThemeId::SolarizedLight, "Solarized Light", "solarized-light", false, &kSolarLight},
+    {ThemeId::TokyoNight, "Tokyo Night", "tokyo-night", true, &kTokyo},
+    {ThemeId::CatppuccinMocha, "Catppuccin Mocha", "catppuccin-mocha", true, &kMocha},
+    {ThemeId::CatppuccinLatte, "Catppuccin Latte", "catppuccin-latte", false, &kLatte},
+    {ThemeId::OneDark, "One Dark", "one-dark", true, &kOneDark},
+    {ThemeId::RosePine, "Ros\xC3\xA9 Pine", "rose-pine", true, &kRosePine},
+};
+const ThemeInfo& Info(ThemeId t) {
+    for (const auto& i : kThemes)
+        if (i.id == t) return i;
+    return kThemes[0];
+}
 }  // namespace
 
 void SetPalette(ThemeId t) {
-    const Palette& p = t == ThemeId::Light ? kLight : t == ThemeId::Kanagawa ? kKanagawa : kDark;
+    const Palette& p = *Info(t).palette;
 #define X(n) pal::n = p.n;
     GITP4_PALETTE(X)
 #undef X
 }
 
-const char* ThemeName(ThemeId t) {
-    switch (t) {
-        case ThemeId::Light: return "Light";
-        case ThemeId::Kanagawa: return "Kanagawa";
-        default: return "Dark";
-    }
-}
-const char* ThemeKey(ThemeId t) {
-    switch (t) {
-        case ThemeId::Light: return "light";
-        case ThemeId::Kanagawa: return "kanagawa";
-        default: return "dark";
-    }
-}
+const char* ThemeName(ThemeId t) { return Info(t).name; }
+const char* ThemeKey(ThemeId t) { return Info(t).key; }
 bool ThemeFromKey(const std::string& key, ThemeId& out) {
-    for (ThemeId t : {ThemeId::Dark, ThemeId::Light, ThemeId::Kanagawa})
-        if (key == ThemeKey(t)) { out = t; return true; }
+    for (const auto& i : kThemes)
+        if (key == i.key) { out = i.id; return true; }
     return false;
 }
-bool ThemeIsDark(ThemeId t) { return t != ThemeId::Light; }
+bool ThemeIsDark(ThemeId t) { return Info(t).dark; }
+const std::vector<ThemeId>& AllThemes() {
+    static const std::vector<ThemeId> all = [] {
+        std::vector<ThemeId> v;
+        for (const auto& i : kThemes) v.push_back(i.id);
+        return v;
+    }();
+    return all;
+}
 
 // ---------------------------------------------------------------------------------------
 // theme
