@@ -1,0 +1,30 @@
+// Windows resources of Git4V: the application icon (shown in the taskbar, title bar, Explorer and
+// Alt+Tab) and the version info (Task Manager / file properties show the name from here).
+#include <winver.h>
+
+// Lowest icon ID in the exe = the icon Explorer shows for the file.
+1 ICON "Git4V.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Git4V"
+            VALUE "ProductName", "Git4V"
+            VALUE "InternalName", "Git4V"
+            VALUE "OriginalFilename", "Git4V.exe"
+            VALUE "FileVersion", "0.1"
+            VALUE "ProductVersion", "0.1"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1,0 +1,10 @@
+build/
+build-asan/
+out/
+.vs/
+vcpkg_installed/
+*.log
+*.zip
+*.user
+# Perforce C++ API (SDK binaries, 500 MB, not redistributable): download it into third_party/p4api
+third_party/p4api/

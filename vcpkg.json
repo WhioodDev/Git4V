@@ -1,0 +1,6 @@
+{
+  "name": "gitp4",
+  "version-string": "0.1.0",
+  "dependencies": [ "openssl" ],
+  "builtin-baseline": "aa51188912cc6622d21fef9663697914f94e2855"
+}
