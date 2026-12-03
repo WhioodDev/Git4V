@@ -70,6 +70,14 @@ void SaveSettings(const AppState& st);
 void RequestAiSummary(AppState& st);
 void TickAi(AppState& st);
 
+// Updates: check GitHub for a newer release / download + verify + run its installer.
+bool IsNewerVersion(const std::string& latest, const std::string& current);  // "v1.2.0" vs "1.1.9"
+bool ParseLatestRelease(const std::string& json, ReleaseInfo& out);           // GitHub releases/latest
+const char* CurrentVersion();
+void CheckForUpdates(AppState& st, bool silent);
+void InstallUpdate(AppState& st);  // only when st.update == Available
+void TickUpdate(AppState& st);     // once per frame (App::Frame)
+
 // ---- exit ------------------------------------------------------------------------------
 // Stops new refreshes and pumps the backend until every queued command (and the follow-up
 // steps their callbacks queue) has finished, or timeoutMs passed. Returns true if drained.

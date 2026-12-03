@@ -140,6 +140,16 @@ void DrawToolbar(AppState& st) {
             ImGui::SetTooltip(canUnstash ? "Bring back the stashed files (p4 unshelve) into Staged." : "Nothing stashed.");
         ImGui::EndDisabled();
 
+        if (st.update == UpdateStatus::Available || st.update == UpdateStatus::Downloading) {
+            ImGui::SameLine(0, Px(16));
+            ImGui::SetCursorPosY(baseY);
+            ImGui::BeginDisabled(st.update == UpdateStatus::Downloading);
+            if (PrimaryButton(st.update == UpdateStatus::Downloading ? "Updating...###upd"
+                                                                    : ("Update to " + st.updateRelease.tag + "###upd").c_str()))
+                InstallUpdate(st);
+            ImGui::EndDisabled();
+        }
+
         // right side: busy spinner + settings
         const float spinW = ImGui::GetFontSize();
         const float right = ImGui::GetWindowContentRegionMax().x;

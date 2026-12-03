@@ -70,6 +70,7 @@ void App::Frame() {
     backend_->Pump();
     ui::Tick(st);
     ui::TickAi(st);
+    ui::TickUpdate(st);
 
     // New errors in the log open it (it starts collapsed behind the status bar toggle).
     size_t errors = 0;
@@ -120,6 +121,10 @@ void App::Shutdown() {
     // dropping them when the backend is destroyed. Bounded so a hung server can't block exit.
     if (state_) ui::DrainBeforeExit(*state_, 60000);
     if (state_) ui::SaveSettings(*state_);
+}
+
+void App::EnableUpdates() {
+    if (state_) state_->updatesEnabled = true;
 }
 
 bool App::WantsQuit() const { return state_ && state_->wantsQuit; }

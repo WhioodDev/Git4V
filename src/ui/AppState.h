@@ -116,6 +116,13 @@ struct WritableJob {
     std::atomic<int> changed{0};
 };
 
+// Updates (see Updater.cpp).
+struct UpdateJob;
+struct ReleaseInfo {
+    std::string tag, url, sha256;
+};
+enum class UpdateStatus { Idle, Checking, UpToDate, Available, Downloading, Failed };
+
 struct AppState {
     std::set<std::string> ignoredAdds;  // NormPath(localPath) of opened adds that match P4IGNORE
     // NormPath(depotPath) of files GitP4 has seen with real changes (shown as modified in Changes,
@@ -240,6 +247,13 @@ struct AppState {
 
     // ---- settings (persisted) -------------------------------------------------------
     bool autoCheckout = false;
+    bool autoUpdate = true;       // check for updates at start (persisted)
+    bool updatesEnabled = false;  // real build only (set by main); off for mock/tests
+    UpdateStatus update = UpdateStatus::Idle;
+    ReleaseInfo updateRelease;    // the newer release when update == Available
+    std::string updateError;
+    double lastUpdateCheck = -1.0;
+    std::shared_ptr<UpdateJob> updateJob;
     bool allWriteKnown = false, allWrite = false;  // from the client spec Options (read at connect)
     ThemeId theme = ThemeId::Dark;
     float uiScale = 1.0f;

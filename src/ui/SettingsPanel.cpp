@@ -146,6 +146,32 @@ void DrawSettingsPanel(AppState& st) {
         ImGui::EndCombo();
     }
 
+    if (st.updatesEnabled) {
+        Section(st, "Updates");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(pal::TextMuted, "Git4V %s", CurrentVersion());
+        ImGui::SameLine(0, Px(16));
+        bool autoUpdate = st.autoUpdate;
+        if (CheckboxAccent("Check for updates automatically", &autoUpdate)) {
+            st.autoUpdate = autoUpdate;
+            SaveSettings(st);
+        }
+        const bool busy = st.update == UpdateStatus::Checking || st.update == UpdateStatus::Downloading;
+        ImGui::BeginDisabled(busy);
+        if (st.update == UpdateStatus::Available) {
+            if (PrimaryButton(("Update to " + st.updateRelease.tag).c_str())) InstallUpdate(st);
+        } else if (ImGui::Button("Check now")) {
+            CheckForUpdates(st, false);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, Px(12));
+        ImGui::AlignTextToFramePadding();
+        if (st.update == UpdateStatus::Checking) TextMuted("Checking...");
+        else if (st.update == UpdateStatus::Downloading) TextMuted("Downloading...");
+        else if (st.update == UpdateStatus::UpToDate) TextMuted("Up to date");
+        else if (st.update == UpdateStatus::Failed) ImGui::TextColored(ColDeleted(), "%s", st.updateError.c_str());
+    }
+
     Section(st, "Connection");
     if (st.conn == ConnState::Connected) {
         if (ImGui::BeginTable("conn", 2, ImGuiTableFlags_SizingFixedFit)) {

@@ -285,6 +285,7 @@ static void ReadSettingsFile(AppState& st, const fs::path& path, bool globalsOnl
             continue;
         }
         if (k == "autoCheckout") st.autoCheckout = (v == "1");
+        else if (k == "autoUpdate") st.autoUpdate = (v != "0");
         else if (k == "lastTab") st.lastTab = (v == "history") ? "history" : "changes";
         else if (k == "theme") {
             ThemeId t;
@@ -327,6 +328,7 @@ void SaveSettings(const AppState& st) {
         if (!out) return;
         out << "# GitP4 settings\n";
         out << "autoCheckout=" << (st.autoCheckout ? 1 : 0) << "\n";
+        out << "autoUpdate=" << (st.autoUpdate ? 1 : 0) << "\n";
         out << "lastTab=" << st.lastTab << "\n";
         char buf[32];
         std::snprintf(buf, sizeof(buf), "%.2f", st.uiScale);

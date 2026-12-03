@@ -1,4 +1,6 @@
-# GitP4
+# Git4V
+
+> **Vibecoded:** this project was built almost entirely with AI (Claude), steered by a student who is learning as they go. Expect rough edges, read the code before you trust it with important work, and please back up anything that matters. Issues and PRs are welcome.
 
 A git-style desktop client for Perforce (C++17, Dear ImGui, Win32 + DirectX 11).
 

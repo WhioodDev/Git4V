@@ -116,6 +116,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int)
     g_app = &app;
     app.SetDpiScale(main_scale);
     app.Init();
+    if (!useMock) app.EnableUpdates();
 
     // Main loop
     bool done = false;

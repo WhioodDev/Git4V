@@ -26,6 +26,7 @@ public:
     void Shutdown();  // stops watcher, lets queued writes finish (max 60 s), saves settings
 
     bool WantsQuit() const;
+    void EnableUpdates();  // real (non-mock) builds only: check GitHub for new releases
     // Window background (RGBA, what the swap chain is cleared with) and whether the active theme
     // is dark (the platform main uses it for the native title bar).
     void BackgroundColor(float rgba[4]) const;

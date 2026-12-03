@@ -433,6 +433,34 @@ TEST(UI_theme_switch_and_persist) {
 }
 
 // allwrite unlocks the files that are already on disk (real function, temp folder).
+TEST(UI_update_version_and_release_parsing) {
+    CHECK(ui::IsNewerVersion("v1.2.0", "1.1.9"));
+    CHECK(ui::IsNewerVersion("1.10.0", "1.9.5"));
+    CHECK(ui::IsNewerVersion("v2.0", "1.9.9"));
+    CHECK(!ui::IsNewerVersion("v1.0.0", "1.0.0"));
+    CHECK(!ui::IsNewerVersion("1.0", "1.0.0"));
+    CHECK(!ui::IsNewerVersion("v0.9.0", "1.0.0"));
+    CHECK(!ui::IsNewerVersion("garbage", "1.0.0"));
+    const std::string sha(64, 'a');
+    const std::string json =
+        "{\"tag_name\":\"v1.2.0\",\"name\":\"Git4V 1.2.0\",\"assets\":[{\"name\":\"notes.txt\",\"digest\":\"sha256:" +
+        std::string(64, 'b') + "\",\"browser_download_url\":\"https://github.com/x/notes.txt\"},{\"name\":\"Git4V-Setup.exe\","
+        "\"uploader\":{\"login\":\"u\"},\"digest\":\"sha256:" + sha +
+        "\",\"browser_download_url\":\"https://github.com/WhioodDev/Git4V/releases/download/v1.2.0/Git4V-Setup.exe\"}]}";
+    ReleaseInfo r;
+    CHECK(ui::ParseLatestRelease(json, r));
+    CHECK_EQ(r.tag, std::string("v1.2.0"));
+    CHECK_EQ(r.sha256, sha);
+    CHECK(r.url.find("Git4V-Setup.exe") != std::string::npos);
+    // no digest -> refused; foreign host -> refused
+    std::string noDigest = json;
+    noDigest.replace(noDigest.find("\"digest\":\"sha256:" + sha), 8, "\"dgst\"");
+    CHECK(!ui::ParseLatestRelease(noDigest, r));
+    std::string evil = json;
+    evil.replace(evil.find("https://github.com/WhioodDev"), 18, "https://evil.test/");
+    CHECK(!ui::ParseLatestRelease(evil, r));
+}
+
 TEST(UI_make_files_read_only) {
     namespace fs = std::filesystem;
     const fs::path root = fs::temp_directory_path() / "gitp4_test_readonly";
