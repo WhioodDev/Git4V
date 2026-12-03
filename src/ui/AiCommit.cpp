@@ -9,6 +9,7 @@
 #include "ui/UiCommon.h"
 
 #include <atomic>
+#include <cctype>
 #include <cstdlib>
 #include <cstdio>
 #include <cwchar>
@@ -37,6 +38,7 @@ struct AiJob {
     std::string resultOrError;
 };
 
+std::shared_ptr<AiJob> g_keyJob;  // key test in flight
 std::shared_ptr<AiJob> g_job;  // the in-flight (or just-finished) request; one at a time
 
 #ifdef _WIN32
@@ -390,7 +392,77 @@ void RequestAiSummary(AppState& st) {
     }
 }
 
+void CheckAiKey(AppState& st) {
+    if (st.anthropicApiKey.empty()) {
+        st.aiKey = AiKeyStatus::Unknown;
+        return;
+    }
+    // A pasted key often carries a space or newline at the end: drop that.
+    {
+        const size_t b0 = st.anthropicApiKey.find_first_not_of(" \t\r\n");
+        const size_t e0 = st.anthropicApiKey.find_last_not_of(" \t\r\n");
+        st.anthropicApiKey = b0 == std::string::npos ? std::string() : st.anthropicApiKey.substr(b0, e0 - b0 + 1);
+        if (st.anthropicApiKey.empty()) {
+            st.aiKey = AiKeyStatus::Unknown;
+            return;
+        }
+    }
+    // Only characters that would break the request URL are refused here; Google decides the rest.
+    for (unsigned char c : st.anthropicApiKey)
+        if (c <= 0x20 || c >= 0x7F || c == '&' || c == '#' || c == '?' || c == '%' || c == '/' || c == '\\' || c == '"') {
+            st.aiKey = AiKeyStatus::Invalid;
+            st.aiKeyMessage = "contains a space or a character that can't be in a key";
+            return;
+        }
+#ifdef _WIN32
+    auto job = std::make_shared<AiJob>();
+    g_keyJob = job;
+    st.aiKey = AiKeyStatus::Checking;
+    const std::string key = st.anthropicApiKey;
+    std::thread([job, key]() {
+        // Same endpoint + model as the Generate button (known to work), asking for a single token.
+        const std::string body =
+            "{\"contents\":[{\"parts\":[{\"text\":\"hi\"}]}],\"generationConfig\":{\"maxOutputTokens\":1}}";
+        std::wstring path = L"/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + std::wstring(key.begin(), key.end());
+        std::string response, err;
+        const bool ok = HttpsPost(L"generativelanguage.googleapis.com", path, body, response, err);
+        std::lock_guard<std::mutex> lk(job->m);
+        job->ok = ok;
+        job->resultOrError = err;
+        job->done = true;
+    }).detach();
+#else
+    st.aiKey = AiKeyStatus::Error;
+    st.aiKeyMessage = "not supported on this platform";
+#endif
+}
+
+static void TickAiKey(AppState& st) {
+    if (!g_keyJob) return;
+    std::shared_ptr<AiJob> job = g_keyJob;
+    {
+        std::lock_guard<std::mutex> lk(job->m);
+        if (!job->done) return;
+    }
+    g_keyJob.reset();
+    if (job->ok) {
+        st.aiKey = AiKeyStatus::Valid;
+        st.aiKeyMessage.clear();
+    } else if (job->resultOrError.rfind("HTTP 429", 0) == 0) {
+        st.aiKey = AiKeyStatus::Valid;  // rate limited = the key itself was accepted
+        st.aiKeyMessage = "rate limited right now";
+    } else if (job->resultOrError.rfind("HTTP 400", 0) == 0 || job->resultOrError.rfind("HTTP 401", 0) == 0 ||
+               job->resultOrError.rfind("HTTP 403", 0) == 0) {
+        st.aiKey = AiKeyStatus::Invalid;
+        st.aiKeyMessage = FirstLine(job->resultOrError);
+    } else {
+        st.aiKey = AiKeyStatus::Error;
+        st.aiKeyMessage = FirstLine(job->resultOrError);
+    }
+}
+
 void TickAi(AppState& st) {
+    TickAiKey(st);
     if (!g_job) return;
     bool done = false;
     {

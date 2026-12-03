@@ -121,6 +121,7 @@ struct UpdateJob;
 struct ReleaseInfo {
     std::string tag, url, sha256;
 };
+enum class AiKeyStatus { Unknown, Checking, Valid, Invalid, Error };
 enum class UpdateStatus { Idle, Checking, UpToDate, Available, Downloading, Failed };
 
 struct AppState {
@@ -216,6 +217,8 @@ struct AppState {
     // ---- AI commit summary (Anthropic API; opt-in, key supplied by the user) --------
     std::string anthropicApiKey;      // persisted encrypted (DPAPI) in the settings file
     bool aiBusy = false;
+    AiKeyStatus aiKey = AiKeyStatus::Unknown;  // result of the last "test key" (not persisted)
+    std::string aiKeyMessage;
     int aiRequestId = 0;              // bumped per request; a reply for an old id is ignored
     std::string aiError;              // last error, shown as a toast once
 

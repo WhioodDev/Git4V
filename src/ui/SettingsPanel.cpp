@@ -95,13 +95,30 @@ void DrawSettingsPanel(AppState& st) {
     ImGui::SetNextItemWidth(Px(360));
     static bool showKey = false;
     ImGui::InputText("##aikey", &st.anthropicApiKey, showKey ? 0 : ImGuiInputTextFlags_Password);
-    if (ImGui::IsItemDeactivatedAfterEdit()) SaveSettings(st);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        SaveSettings(st);
+        CheckAiKey(st);  // tells right away whether the key works
+    }
     ImGui::SameLine();
     if (ImGui::SmallButton(showKey ? "Hide" : "Show")) showKey = !showKey;
     ImGui::SameLine();
+    ImGui::BeginDisabled(st.anthropicApiKey.empty() || st.aiKey == AiKeyStatus::Checking);
+    if (ImGui::SmallButton("Test")) CheckAiKey(st);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
     if (ImGui::SmallButton("Clear")) {
         st.anthropicApiKey.clear();
+        st.aiKey = AiKeyStatus::Unknown;
         SaveSettings(st);
+    }
+    if (st.aiKey == AiKeyStatus::Checking) {
+        TextMuted("Testing key...");
+    } else if (st.aiKey == AiKeyStatus::Valid) {
+        ImGui::TextColored(pal::Accent, "Key works%s%s", st.aiKeyMessage.empty() ? "" : " - ", st.aiKeyMessage.c_str());
+    } else if (st.aiKey == AiKeyStatus::Invalid) {
+        ImGui::TextColored(ColDeleted(), "Key not valid%s%s", st.aiKeyMessage.empty() ? "" : ": ", st.aiKeyMessage.c_str());
+    } else if (st.aiKey == AiKeyStatus::Error) {
+        ImGui::TextColored(ColWarn(), "Couldn't test the key: %s", st.aiKeyMessage.c_str());
     }
     PushSmall();
     TextMuted("Get a free key at aistudio.google.com -> Get API key.");

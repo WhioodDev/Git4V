@@ -69,6 +69,7 @@ void SaveSettings(const AppState& st);
 // least one staged file; a no-op otherwise. TickAi must be called once per frame (App::Frame).
 void RequestAiSummary(AppState& st);
 void TickAi(AppState& st);
+void CheckAiKey(AppState& st);  // tests the key with a tiny, free Gemini request; result in st.aiKey
 
 // Updates: check GitHub for a newer release / download + verify + run its installer.
 bool IsNewerVersion(const std::string& latest, const std::string& current);  // "v1.2.0" vs "1.1.9"
