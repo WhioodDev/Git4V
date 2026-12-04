@@ -1,6 +1,8 @@
 // Internal helpers shared by the UI panels (not part of any other module's API).
 #pragma once
 #include <cstdint>
+#include <cstdlib>
+#include <string>
 #include <string>
 #include <vector>
 
@@ -10,6 +12,22 @@
 
 namespace gitp4 {
 namespace ui {
+
+// Environment variable as a string (empty if unset); avoids the deprecated std::getenv.
+inline std::string EnvVar(const char* name) {
+    std::string out;
+#ifdef _WIN32
+    char* buf = nullptr;
+    size_t len = 0;
+    if (_dupenv_s(&buf, &len, name) == 0 && buf) {
+        out = buf;
+        std::free(buf);
+    }
+#else
+    if (const char* v = std::getenv(name)) out = v;
+#endif
+    return out;
+}
 
 // ---- dock windows ---------------------------------------------------------------------
 // Titles carry an icon; the part after ### is the stable ID (dock layout, SetWindowFocus).

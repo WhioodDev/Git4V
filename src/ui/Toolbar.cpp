@@ -456,9 +456,9 @@ static void Wrapped(const char* text, const ImVec4& col) {
 }
 
 static std::string ThisComputerName() {
-    const char* n = std::getenv("COMPUTERNAME");
-    if (!n) n = std::getenv("HOSTNAME");
-    return n ? std::string(n) : std::string();
+    std::string n = EnvVar("COMPUTERNAME");
+    if (n.empty()) n = EnvVar("HOSTNAME");
+    return n;
 }
 
 void DrawConnectionCard(AppState& st) {

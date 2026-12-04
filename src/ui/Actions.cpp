@@ -164,8 +164,9 @@ static const char* kLegacySettingsFile = "gitp4_settings.txt";
 
 std::string DefaultSettingsPath() {
     // GITP4_SETTINGS_FILE: use another settings file (demo runs, testing) instead of the real one.
-    if (const char* over = std::getenv("GITP4_SETTINGS_FILE")) {
-        if (*over) return over;
+    const std::string over = EnvVar("GITP4_SETTINGS_FILE");
+    {
+        if (!over.empty()) return over;
     }
 #ifdef _WIN32
     wchar_t* appdata = nullptr;
