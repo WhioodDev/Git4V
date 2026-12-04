@@ -28,6 +28,13 @@ const UiFile* FindRow(const AppState& st, const std::string& key);
 void SelectWorkspaceFile(AppState& st, const std::string& key);  // shows it in the diff
 std::vector<std::string> StagedKeys(const AppState& st);
 bool CanDiscard(const UiFile& row);
+// What discarding a row does:
+//  Unmark    - opened for add: p4 revert -k (file stays on disk)
+//  Revert    - opened for edit/delete/...: p4 revert (back to the have revision)
+//  DeleteNew - not opened, new file Perforce doesn't know yet: moved to the Recycle Bin
+//  Restore   - not opened, changed/deleted on disk: p4 sync -f <file>#have
+enum class DiscardKind { Unmark, Revert, DeleteNew, Restore };
+DiscardKind DiscardKindOf(const UiFile& row);
 
 // ---- explicit user actions (writes) ----------------------------------------------------
 // Staging several files at once that include deleted files opens the StageDeletes modal first.
@@ -39,6 +46,13 @@ void RequestDiscard(AppState& st, const std::vector<std::string>& keys);  // ope
 void DoDiscard(AppState& st);
 // Opens the discard modal for every opened add that matches P4IGNORE (files stay on disk).
 void RequestUnmarkIgnoredAdds(AppState& st);
+// ---- .p4ignore (right click on a new file) ----------------------------------------------
+// Only new files can be ignored: ignoring has no effect on files that are already in the depot.
+enum class IgnoreScope { File, Extension, Folder };
+bool CanIgnore(const UiFile& row, IgnoreScope scope);
+// Appends patterns to <client root>/<first P4IGNORE name> (".p4ignore" by default), reloads the
+// rules and refreshes. Never touches Perforce itself.
+void AddToIgnore(AppState& st, const std::vector<std::string>& keys, IgnoreScope scope);
 bool IsAddAction(FileAction a);      // plain add only (move/add is half of a rename)
 void RequestCommit(AppState& st);   // opens modal
 void DoCommit(AppState& st);

@@ -224,12 +224,16 @@ TEST(UI_headless_mock) {
         testhooks::ConfirmModal(st);
         CHECK(h.RunUntil(app, [&] { return RowByName(st, "Player.cpp") == nullptr && Idle(st); }));
     }
-    // not-opened files can't be discarded
+    // not-opened files can be discarded too (p4 sync -f <file>#have) once the user confirms
     const UiFile* oldColl = RowByName(st, "OldCollision.cpp");
-    CHECK(oldColl && !ui::CanDiscard(*oldColl));
+    CHECK(oldColl && oldColl->notOpened && ui::CanDiscard(*oldColl));
     if (oldColl) {
+        CHECK(ui::DiscardKindOf(*oldColl) == ui::DiscardKind::Restore || ui::DiscardKindOf(*oldColl) == ui::DiscardKind::DeleteNew);
         ui::RequestDiscard(st, {oldColl->key});
-        CHECK(st.modal == ModalKind::None);
+        CHECK(st.modal == ModalKind::Discard);
+        h.Run(app, 3);
+        testhooks::ConfirmModal(st);
+        CHECK(h.RunUntil(app, [&] { return RowByName(st, "OldCollision.cpp") == nullptr && Idle(st); }));
     }
 
     // ---- pull through its modal ----------------------------------------------------------

@@ -403,6 +403,12 @@ public:
 
     void SetLogSink(std::function<void(const LogLine&)> sink) override { logSink_ = std::move(sink); }
 
+    void SetConnectionOverride(const std::string& port, const std::string& client) override {
+        std::lock_guard<std::mutex> lock(overrideMutex_);
+        overridePort_ = Trim(port);
+        overrideClient_ = Trim(client);
+    }
+
     // ---- connection ---------------------------------------------------------------
     void Connect(Callback<ConnectionInfo> cb) override {
         Enqueue([this, cb] {
@@ -706,6 +712,29 @@ public:
     }
     void Reopen(const std::vector<std::string>& paths, int change, DoneCallback cb) override {
         SimpleWrite("reopen", ChangeArgs(change, true), paths, std::move(cb));
+    }
+
+    void RestoreHave(const std::vector<std::string>& paths, Callback<std::vector<std::string>> cb) override {
+        Enqueue([this, paths, cb] {
+            std::vector<std::string> restored;
+            // SAFETY: only explicit files, each pinned to #have. Never a bare `p4 sync -f`
+            // (that would force-sync the whole workspace and overwrite everything).
+            if (paths.empty()) { Deliver(cb, ErrorResult("No files given for p4 sync -f"), restored); return; }
+            CmdOutput all;
+            for (size_t i = 0; i < paths.size(); i += kBatchSize) {
+                std::vector<std::string> args = {"-f"};
+                size_t end = std::min(paths.size(), i + kBatchSize);
+                for (size_t j = i; j < end; ++j) args.push_back(EscapeLocalPath(paths[j]) + "#have");
+                CmdOutput part = RunCmd("sync", args, true, nullptr, true);
+                bool stop = part.connectionFailed;
+                all.Append(std::move(part));
+                if (stop) break;
+            }
+            EscalateWarnings(all);
+            for (auto& d : all.stats)
+                if (Has(d, "depotFile")) restored.push_back(Get(d, "depotFile"));
+            Deliver(cb, ToResult(all), std::move(restored));
+        }, FailWith(cb));
     }
 
     void Revert(const std::vector<std::string>& paths, int change, bool keepFiles,
@@ -1094,6 +1123,15 @@ private:
         if (!client_) {
             auto c = std::make_unique<ClientApi>();
             c->SetProtocol("tag", "");  // tagged output for every command (must be before Init)
+            std::string ovPort, ovClient;
+            {
+                std::lock_guard<std::mutex> lock(overrideMutex_);
+                ovPort = overridePort_;
+                ovClient = overrideClient_;
+            }
+            // Settings override the P4 environment. SetPort has to come before Init.
+            if (!ovPort.empty()) c->SetPort(ovPort.c_str());
+            if (!ovClient.empty()) c->SetClient(ovClient.c_str());
             Error e;
             c->Init(&e);
             if (e.Test()) {
@@ -1474,6 +1512,8 @@ private:
 
     // UI thread only
     std::function<void(const LogLine&)> logSink_;
+    std::mutex overrideMutex_;
+    std::string overridePort_, overrideClient_;  // from Git4V settings; empty = P4 environment
 
     // worker thread only
     std::unique_ptr<ClientApi> client_;

@@ -9,6 +9,8 @@
 #include <memory>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <set>
 #include <sstream>
 #include <thread>
 
@@ -286,6 +288,8 @@ static void ReadSettingsFile(AppState& st, const fs::path& path, bool globalsOnl
         }
         if (k == "autoCheckout") st.autoCheckout = (v == "1");
         else if (k == "autoUpdate") st.autoUpdate = (v != "0");
+        else if (k == "p4Port") st.p4Port = v;
+        else if (k == "p4Client") st.p4Client = v;
         else if (k == "lastTab") st.lastTab = (v == "history") ? "history" : "changes";
         else if (k == "theme") {
             ThemeId t;
@@ -334,6 +338,8 @@ void SaveSettings(const AppState& st) {
         std::snprintf(buf, sizeof(buf), "%.2f", st.uiScale);
         out << "uiScale=" << buf << "\n";
         out << "theme=" << ThemeKey(st.theme) << "\n";
+        if (!st.p4Port.empty()) out << "p4Port=" << st.p4Port << "\n";
+        if (!st.p4Client.empty()) out << "p4Client=" << st.p4Client << "\n";
         if (!st.anthropicApiKey.empty()) out << "anthropicApiKey=" << ProtectSecret(st.anthropicApiKey) << "\n";
         for (const auto& ws : st.workspaceSettings)
             for (const auto& kv : ws.second)
@@ -395,12 +401,16 @@ static void LoadIgnoreRules(AppState& st) {
     }
 }
 
+static void ReloadIgnoreRules(AppState& st) {
+    st.ignore = P4Ignore();  // Load() only adds rules: start fresh
+    LoadIgnoreRules(st);
+}
+
 static void StartWatcher(AppState& st) {
     StopWatcher(st);
     st.watcherFailed = false;
     if (st.conn != ConnState::Connected || st.info.clientRoot.empty()) return;
-    st.ignore = P4Ignore();  // Load() only adds rules: start fresh
-    LoadIgnoreRules(st);
+    ReloadIgnoreRules(st);
     st.watchRoot = st.info.clientRoot;
     st.watcher = std::make_unique<FileWatcher>();
     if (!st.watcher->Start(st.watchRoot)) {
@@ -702,6 +712,7 @@ void Connect(AppState& st) {
     st.rowsDirty = true;
     AppState* s = &st;
     const int ep = st.epoch;
+    st.backend->SetConnectionOverride(Trim(st.p4Port), Trim(st.p4Client));
     st.backend->Connect([s, ep](const Result& r, ConnectionInfo info) {
         if (s->epoch != ep) return;
         if (!r.ok) {
@@ -963,7 +974,17 @@ std::vector<std::string> StagedKeys(const AppState& st) {
     return k;
 }
 
-bool CanDiscard(const UiFile& row) { return !row.notOpened && row.e.opened; }
+bool CanDiscard(const UiFile& row) {
+    if (row.notOpened) return !row.e.localPath.empty() || !row.e.depotPath.empty();
+    return row.e.opened;
+}
+
+DiscardKind DiscardKindOf(const UiFile& row) {
+    if (row.notOpened)
+        return (row.e.action == FileAction::Add || row.e.action == FileAction::MoveAdd) ? DiscardKind::DeleteNew
+                                                                                       : DiscardKind::Restore;
+    return IsAddAction(row.e.action) ? DiscardKind::Unmark : DiscardKind::Revert;
+}
 
 void SelectWorkspaceFile(AppState& st, const std::string& key) {
     st.focusKey = key;
@@ -1145,7 +1166,7 @@ void RequestDiscard(AppState& st, const std::vector<std::string>& keys) {
         if (r && CanDiscard(*r)) st.modalKeys.push_back(k);
     }
     if (st.modalKeys.empty()) {
-        ShowToast(st, "Nothing to discard: files that aren't checked out can't be restored from Git4V.", true);
+        ShowToast(st, "Nothing to discard.", true);
         return;
     }
     OpenModal(st, ModalKind::Discard);
@@ -1162,17 +1183,62 @@ void RequestUnmarkIgnoredAdds(AppState& st) {
     if (!keys.empty()) RequestDiscard(st, keys);
 }
 
+// Moves a new (untracked) file to the Recycle Bin; elsewhere it is deleted. Refuses anything that
+// isn't a plain file inside the workspace root.
+static bool TrashLocalFile(const std::string& rootUtf8, const std::string& pathUtf8, std::string& err) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const std::string root = NormPath(rootUtf8);
+    const std::string p = NormPath(pathUtf8);
+    if (root.empty() || p.size() <= root.size() || p.compare(0, root.size(), root) != 0 || p[root.size()] != '/') {
+        err = pathUtf8 + " is outside the workspace";
+        return false;
+    }
+    const fs::path path = fs::u8path(pathUtf8);
+    if (!fs::exists(path, ec)) return true;  // already gone
+    if (!fs::is_regular_file(path, ec)) {
+        err = pathUtf8 + " is not a plain file";
+        return false;
+    }
+#ifdef _WIN32
+    std::wstring w = path.wstring();
+    w.push_back(L'\0');  // SHFileOperation wants a double-null terminated list
+    SHFILEOPSTRUCTW op{};
+    op.wFunc = FO_DELETE;
+    op.pFrom = w.c_str();
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
+    if (SHFileOperationW(&op) != 0 || op.fAnyOperationsAborted) {
+        err = "couldn't move " + pathUtf8 + " to the Recycle Bin";
+        return false;
+    }
+    return true;
+#else
+    if (!fs::remove(path, ec) || ec) {
+        err = "couldn't delete " + pathUtf8;
+        return false;
+    }
+    return true;
+#endif
+}
+
 void DoDiscard(AppState& st) {
     if (BlockedByRunningSequence(st, "Discard")) {
         st.modalKeys.clear();
         return;
     }
-    std::vector<std::string> adds, others;
+    std::vector<std::string> adds, others, restores, newFiles;
     for (const auto& k : st.modalKeys) {
         const UiFile* r = FindRow(st, k);
         if (!r || !CanDiscard(*r)) continue;
         const std::string path = r->e.depotPath.empty() ? r->e.localPath : r->e.depotPath;
-        (IsAddAction(r->e.action) ? adds : others).push_back(path);
+        switch (DiscardKindOf(*r)) {
+            case DiscardKind::Unmark: adds.push_back(path); break;
+            case DiscardKind::Revert: others.push_back(path); break;
+            case DiscardKind::Restore: restores.push_back(r->e.localPath.empty() ? r->e.depotPath : r->e.localPath); break;
+            case DiscardKind::DeleteNew:
+                if (!r->e.localPath.empty()) newFiles.push_back(r->e.localPath);
+                break;
+        }
     }
     st.modalKeys.clear();
     AppState* s = &st;
@@ -1181,6 +1247,36 @@ void DoDiscard(AppState& st) {
         s->diff.cacheKey.clear();
         RequestRefresh(*s, kRefreshOpened | kRefreshReconcile);
     };
+    if (!newFiles.empty()) {
+        // New files Perforce has never seen: nothing to restore, so they go to the Recycle Bin.
+        size_t done = 0;
+        std::string firstErr;
+        for (const auto& p : newFiles) {
+            std::string err;
+            if (TrashLocalFile(st.info.clientRoot, p, err)) ++done;
+            else if (firstErr.empty()) firstErr = err;
+        }
+        st.watchQuietUntil = Now() + 3.0;
+        AddLog(st, LogLine::Kind::Info,
+               "Removed " + Plural(done, "new file", "new files") + " from the workspace (Recycle Bin)");
+        if (!firstErr.empty()) ShowToast(st, "Discard: " + firstErr, true);
+        else ShowToast(st, "Removed " + Plural(done, "new file", "new files") + (done ? " (in the Recycle Bin)" : ""));
+        finish();
+    }
+    if (!restores.empty()) {
+        // Not checked out: p4 sync -f <file>#have puts the file back to the version you pulled.
+        const size_t n = restores.size();
+        st.backend->RestoreHave(restores,
+                                Track<std::vector<std::string>>(st, [s, n, finish](const Result& r, std::vector<std::string> done) {
+                                    if (Check(*s, r, "Discard") || !done.empty())
+                                        ShowToast(*s, "Discarded changes to " +
+                                                          (done.size() >= n ? Plural(n, "file", "files")
+                                                                            : std::to_string(done.size()) + " of " +
+                                                                                  Plural(n, "file", "files")),
+                                                  done.size() < n);
+                                    finish();
+                                }));
+    }
     if (!adds.empty()) {
         // revert -k: only the "opened for add" state goes away, the files stay exactly as they are.
         const size_t n = adds.size();
@@ -1208,6 +1304,143 @@ void DoDiscard(AppState& st) {
                                finish();
                            }));
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// .p4ignore
+// ---------------------------------------------------------------------------------------
+static bool IsNewFileRow(const UiFile& r) {
+    return r.e.action == FileAction::Add || r.e.action == FileAction::MoveAdd;
+}
+
+// Workspace-relative path with '/' separators; empty if the file isn't under the client root.
+static std::string RelToRoot(const AppState& st, const std::string& localPath) {
+    namespace fs = std::filesystem;
+    if (st.info.clientRoot.empty() || localPath.empty()) return std::string();
+    const std::string root = NormPath(st.info.clientRoot);
+    const std::string p = NormPath(localPath);
+    if (p.size() <= root.size() + 1 || p.compare(0, root.size(), root) != 0 || p[root.size()] != '/') return std::string();
+    std::string rel = localPath.substr(root.size());  // same length as the normalised prefix
+    for (char& c : rel)
+        if (c == '\\') c = '/';
+    while (!rel.empty() && rel.front() == '/') rel.erase(rel.begin());
+    return rel;
+}
+
+static std::string PatternFor(const AppState& st, const UiFile& r, IgnoreScope scope) {
+    const std::string rel = RelToRoot(st, r.e.localPath);
+    if (rel.empty()) return std::string();
+    switch (scope) {
+        case IgnoreScope::File: return "/" + rel;
+        case IgnoreScope::Extension: {
+            const size_t slash = rel.rfind('/');
+            const std::string name = slash == std::string::npos ? rel : rel.substr(slash + 1);
+            const size_t dot = name.rfind('.');
+            if (dot == std::string::npos || dot + 1 >= name.size()) return std::string();
+            return "*" + name.substr(dot);
+        }
+        case IgnoreScope::Folder: {
+            const size_t slash = rel.rfind('/');
+            if (slash == std::string::npos) return std::string();  // the workspace root itself
+            return "/" + rel.substr(0, slash) + "/";
+        }
+    }
+    return std::string();
+}
+
+bool CanIgnore(const UiFile& row, IgnoreScope scope) {
+    if (!IsNewFileRow(row) || row.e.localPath.empty()) return false;
+    if (scope == IgnoreScope::File) return true;
+    // Extension / folder need a name part we can build a pattern from.
+    const std::string& p = row.e.localPath;
+    const size_t slash = p.find_last_of("/\\");
+    const std::string name = slash == std::string::npos ? p : p.substr(slash + 1);
+    if (scope == IgnoreScope::Extension) {
+        const size_t dot = name.rfind('.');
+        return dot != std::string::npos && dot + 1 < name.size();
+    }
+    return slash != std::string::npos;
+}
+
+void AddToIgnore(AppState& st, const std::vector<std::string>& keys, IgnoreScope scope) {
+    namespace fs = std::filesystem;
+    if (st.conn != ConnState::Connected || st.info.clientRoot.empty()) return;
+    std::vector<std::string> patterns;
+    for (const auto& k : keys) {
+        const UiFile* r = FindRow(st, k);
+        if (!r || !CanIgnore(*r, scope)) continue;
+        const std::string pat = PatternFor(st, *r, scope);
+        if (pat.empty() || std::find(patterns.begin(), patterns.end(), pat) != patterns.end()) continue;
+        patterns.push_back(pat);
+    }
+    if (patterns.empty()) {
+        ShowToast(st, "Nothing to ignore: only new files (not yet in Perforce) can go in .p4ignore.", true);
+        return;
+    }
+    // The first plain name in P4IGNORE (".p4ignore" if it isn't set), at the workspace root.
+    std::string fileName = ".p4ignore";
+    {
+        std::string names = st.info.ignoreFile;
+        size_t start = 0;
+        while (start <= names.size()) {
+            size_t end = names.find(';', start);
+            if (end == std::string::npos) end = names.size();
+            std::string n = Trim(names.substr(start, end - start));
+            start = end + 1;
+            if (!n.empty() && n.find('/') == std::string::npos && n.find('\\') == std::string::npos) {
+                fileName = n;
+                break;
+            }
+        }
+    }
+    const fs::path path = fs::u8path(st.info.clientRoot) / fs::u8path(fileName);
+    std::string existing;
+    {
+        std::ifstream in(path, std::ios::binary);
+        if (in) existing.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    std::set<std::string> have;
+    {
+        std::istringstream ss(existing);
+        for (std::string line; std::getline(ss, line);) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            have.insert(line);
+        }
+    }
+    std::string add;
+    size_t added = 0;
+    for (const auto& p : patterns) {
+        if (have.count(p)) continue;
+        add += p + "\n";
+        ++added;
+    }
+    if (added == 0) {
+        ShowToast(st, "Already in " + fileName + ".");
+        return;
+    }
+    if (!existing.empty() && existing.back() != '\n') add.insert(add.begin(), '\n');
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::app);
+        if (!out) {
+            ShowToast(st, "Couldn't write " + fileName + " in " + st.info.clientRoot, true);
+            return;
+        }
+        out << add;
+        out.flush();
+        if (!out) {
+            ShowToast(st, "Couldn't write " + fileName + " in " + st.info.clientRoot, true);
+            return;
+        }
+    }
+    std::string joined;
+    for (const auto& pat : patterns) joined += (joined.empty() ? "" : ", ") + pat;
+    AddLog(st, LogLine::Kind::Info, "Added to " + fileName + ": " + joined);
+    ReloadIgnoreRules(st);
+    std::string msg = "Added " + Plural(added, "pattern", "patterns") + " to " + fileName;
+    if (st.info.ignoreFile.empty() || st.info.ignoreFile.find(fileName) == std::string::npos)
+        msg += " (Perforce only reads it if P4IGNORE=" + fileName + ")";
+    ShowToast(st, msg);
+    RequestRefresh(st, kRefreshOpened | kRefreshReconcile);
 }
 
 // ---------------------------------------------------------------------------------------

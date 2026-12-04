@@ -196,26 +196,34 @@ static void CommitModal(AppState& st) {
 
 static void DiscardModal(AppState& st) {
     std::vector<std::pair<FileAction, std::string>> files;
-    bool anyAdd = false, anyMove = false;
+    size_t unmarks = 0, reverts = 0, newFiles = 0, restores = 0;
+    bool anyMove = false;
     for (const auto& k : st.modalKeys) {
         const UiFile* r = FindRow(st, k);
         if (!r) continue;
         files.emplace_back(r->e.action, k);
-        if (IsAddAction(r->e.action)) anyAdd = true;
-        if (r->e.action == FileAction::MoveAdd || r->e.action == FileAction::MoveDelete) anyMove = true;
+        switch (DiscardKindOf(*r)) {
+            case DiscardKind::Unmark: ++unmarks; break;
+            case DiscardKind::Revert: ++reverts; break;
+            case DiscardKind::DeleteNew: ++newFiles; break;
+            case DiscardKind::Restore: ++restores; break;
+        }
+        if (!r->notOpened && (r->e.action == FileAction::MoveAdd || r->e.action == FileAction::MoveDelete)) anyMove = true;
     }
-    bool allAdds = !files.empty();
-    for (const auto& f : files)
-        if (!IsAddAction(f.first)) allAdds = false;
-    if (allAdds) {
+    const bool allUnmark = !files.empty() && unmarks == files.size();
+    if (allUnmark) {
         ImGui::TextUnformatted(("Stop adding " + Plural(files.size(), "file", "files") + " to Perforce?").c_str());
         Wrapped("The files stay on your disk exactly as they are. They're just no longer marked for add, "
                 "so they won't be committed (p4 revert -k: the files on disk are not touched).", ColDim());
     } else {
         ImGui::TextColored(ColDeleted(), "This permanently throws away your local changes to %s.",
                            Plural(files.size(), "file", "files").c_str());
-        Wrapped("The files go back to the version you last pulled (p4 revert). This can't be undone.", ColDim());
-        if (anyAdd) Wrapped("New files (A) stay on disk, they just aren't marked for add any more (p4 revert -k).", ColDim());
+        if (reverts + restores > 0)
+            Wrapped("Changed or deleted files go back to the version you last pulled (p4 revert for checked-out files, "
+                    "p4 sync -f for the others). This can't be undone.", ColDim());
+        if (newFiles > 0)
+            Wrapped("New files that aren't in Perforce yet (A) are moved to the Recycle Bin.", ColWarn());
+        if (unmarks > 0) Wrapped("New files already marked for add stay on disk, they just aren't marked for add any more (p4 revert -k).", ColDim());
         if (anyMove)
             Wrapped("Renamed/moved files are moved back: the file at the new name is DELETED from your disk and the "
                     "old name is restored, so changes you made after the rename are lost.", ColWarn());
@@ -223,8 +231,8 @@ static void DiscardModal(AppState& st) {
     ImGui::Spacing();
     FileList("files", files);
     ImGui::Spacing();
-    std::string label = (allAdds ? "Unmark " : "Discard ") + Plural(files.size(), "file", "files");
-    if (ConfirmButton(st, label.c_str(), allAdds ? ColAccentButton() : pal::DangerButton)) {
+    std::string label = (allUnmark ? "Unmark " : "Discard ") + Plural(files.size(), "file", "files");
+    if (ConfirmButton(st, label.c_str(), allUnmark ? ColAccentButton() : pal::DangerButton)) {
         Close(st);
         DoDiscard(st);
         return;

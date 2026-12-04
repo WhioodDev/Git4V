@@ -179,6 +179,11 @@ public:
     void SetLogSink(std::function<void(const LogLine&)> sink) override { sink_ = std::move(sink); }
 
     // ---- connection ------------------------------------------------------------------
+    void SetConnectionOverride(const std::string& port, const std::string& client) override {
+        overridePort_ = port;
+        overrideClient_ = client;
+    }
+
     void Connect(Callback<ConnectionInfo> cb) override {
         Enqueue("p4 info (+ p4 client -o)", [this, cb]() {
             ConnectionInfo ci;
@@ -190,7 +195,8 @@ public:
                 ci.user = kUser;
                 ci.client = kClient;
                 ci.clientRoot = "F:\\BUAS\\Perforce";
-                ci.serverAddress = "ssl:perforce.buas.nl:1666";
+                ci.serverAddress = overridePort_.empty() ? "ssl:perforce.buas.nl:1666" : overridePort_;
+                if (!overrideClient_.empty()) ci.client = overrideClient_;
                 ci.serverVersion = "P4D/LINUX26X86_64/2024.2/2680123 (mock)";
                 ci.unicode = true;
                 ci.loggedIn = opts_.loggedIn;
@@ -574,6 +580,26 @@ public:
                 }
             }
             return Deliver(cb, r, reverted);
+        });
+    }
+
+    void RestoreHave(const std::vector<std::string>& paths, Callback<std::vector<std::string>> cb) override {
+        Enqueue("p4 sync -f " + Join(paths), [this, paths, cb]() {
+            Result r;
+            std::vector<std::string> restored;
+            if (Dropped("sync", r)) return Deliver(cb, r, restored);
+            for (auto& p : paths) {
+                if (Faulted("sync", p, r)) continue;
+                MFile* f = Find(p);
+                if (!f || f->opened || f->have <= 0) {
+                    r.warnings.push_back(p + " - nothing to restore.");
+                    continue;
+                }
+                f->disk = f->revs[static_cast<size_t>(f->have - 1)];
+                f->onDisk = true;
+                restored.push_back(f->depot);
+            }
+            return Deliver(cb, r, restored);
         });
     }
 
@@ -1228,6 +1254,7 @@ private:
     std::map<int, std::vector<ShelvedFile>> shelves_;
     int nextChange_ = 2000;
     std::string clientOptions_;
+    std::string overridePort_, overrideClient_;
     std::vector<MockFault> faults_;
 };
 

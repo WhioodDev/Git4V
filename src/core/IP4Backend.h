@@ -11,7 +11,7 @@
 // SAFETY CONTRACT (this runs against a real school server with teammates' work)
 //  - Nothing writes to the server or workspace unless the UI explicitly calls a write method.
 //  - Write methods: Edit, Add, Delete, Revert, Reopen, CreateChange, Submit, Sync,
-//    Reconcile, Shelve, Unshelve, DeleteShelf, SetWorkspaceAllWrite. Everything else is read-only.
+//    Reconcile, RestoreHave, Shelve, Unshelve, DeleteShelf, SetWorkspaceAllWrite. Everything else is read-only.
 //  - A write that Perforce refuses for ANY of the given files (per-file "can't ..." messages)
 //    reports ok=false, so callers never assume a step happened when it didn't.
 //
@@ -51,6 +51,9 @@ public:
     // environment (P4PORT / P4CLIENT changed in P4V or with `p4 set`). Also reads the client
     // spec Options (`p4 client -o`, read-only) into ConnectionInfo::clientOptions.
     virtual void Connect(Callback<ConnectionInfo> cb) = 0;
+    // Optional overrides for P4PORT (server address) and P4CLIENT (workspace name), taken from
+    // Git4V's settings. Empty = use the normal P4 environment. Takes effect on the next Connect().
+    virtual void SetConnectionOverride(const std::string& port, const std::string& client) = 0;
 
     // ---- read-only ----------------------------------------------------------------
     // p4 opened (all changelists of this client) + fstat lock/other-open info.
@@ -113,6 +116,10 @@ public:
     // paths that were reverted.
     virtual void RevertUnchanged(const std::vector<std::string>& paths,
                                  Callback<std::vector<std::string>> cb) = 0;
+    // p4 sync -f <path>#have: puts files that are NOT opened back to the version the workspace has
+    // (throws away local edits, brings back files deleted on disk). Only for explicit paths; the
+    // UI asks the user first. The callback gets the depot paths that were restored.
+    virtual void RestoreHave(const std::vector<std::string>& paths, Callback<std::vector<std::string>> cb) = 0;
     // p4 reopen -c change <paths>   (change 0 -> "default")
     virtual void Reopen(const std::vector<std::string>& paths, int change, DoneCallback cb) = 0;
     // Creates a new empty pending changelist (no files, no jobs), returns its number.

@@ -205,7 +205,33 @@ void DrawSettingsPanel(AppState& st) {
         TextMuted("Not connected.");
     }
     ImGui::Dummy(ImVec2(0, Px(4)));
-    if (ImGui::Button(ICO_REFRESH "  Reconnect")) Connect(st);
+    {
+        // Overrides for the P4V / `p4 set` environment. Empty = keep using that.
+        const float labelW = Px(100);
+        auto field = [&](const char* label, const char* id, const char* hint, std::string& value) {
+            ImGui::AlignTextToFramePadding();
+            TextMuted(label);
+            ImGui::SameLine(labelW + ImGui::GetStyle().WindowPadding.x);
+            ImGui::SetNextItemWidth(Px(330));
+            ImGui::InputTextWithHint(id, hint, &value);
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                value = Trim(value);
+                SaveSettings(st);
+            }
+        };
+        field("Server address", "##p4port", "ssl:perforce.example.com:1666 (empty = P4V / p4 set)", st.p4Port);
+        field("Workspace", "##p4client", "workspace name (empty = P4V / p4 set)", st.p4Client);
+        PushSmall();
+        TextMuted("Changes apply when you reconnect.");
+        PopFont();
+        ImGui::Dummy(ImVec2(0, Px(2)));
+    }
+    if (ImGui::Button(ICO_REFRESH "  Reconnect")) {
+        st.p4Port = Trim(st.p4Port);
+        st.p4Client = Trim(st.p4Client);
+        SaveSettings(st);
+        Connect(st);
+    }
     ImGui::SameLine(0, Px(12));
     PushSmall();
     ImGui::AlignTextToFramePadding();

@@ -220,6 +220,9 @@ struct AppState {
 
     // ---- AI commit summary (Anthropic API; opt-in, key supplied by the user) --------
     std::string anthropicApiKey;      // persisted encrypted (DPAPI) in the settings file
+    // Connection overrides from Settings (empty = use the P4V / `p4 set` environment).
+    std::string p4Port;               // server address, e.g. ssl:perforce.example.com:1666
+    std::string p4Client;             // workspace name
     bool aiBusy = false;
     AiKeyStatus aiKey = AiKeyStatus::Unknown;  // result of the last "test key" (not persisted)
     std::string aiKeyMessage;

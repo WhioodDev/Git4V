@@ -268,8 +268,9 @@ static void DrawContextMenu(AppState& st) {
         return;
     }
     std::vector<std::string> sel(st.selected.begin(), st.selected.end());
-    bool anyUnstaged = false, anyStaged = false, anyDiscardable = false, anyNotOpened = false;
-    bool allDiscardableAreAdds = true;
+    bool anyUnstaged = false, anyStaged = false, anyDiscardable = false;
+    bool allDiscardableAreUnmarks = true;
+    bool anyIgnoreFile = false, anyIgnoreExt = false, anyIgnoreDir = false;
     for (const auto& k : sel) {
         const UiFile* r = FindRow(st, k);
         if (!r) continue;
@@ -277,23 +278,31 @@ static void DrawContextMenu(AppState& st) {
         else anyUnstaged = true;
         if (CanDiscard(*r)) {
             anyDiscardable = true;
-            if (!IsAddAction(r->e.action)) allDiscardableAreAdds = false;
+            if (DiscardKindOf(*r) != DiscardKind::Unmark) allDiscardableAreUnmarks = false;
         }
-        if (r->notOpened) anyNotOpened = true;
+        anyIgnoreFile |= CanIgnore(*r, IgnoreScope::File);
+        anyIgnoreExt |= CanIgnore(*r, IgnoreScope::Extension);
+        anyIgnoreDir |= CanIgnore(*r, IgnoreScope::Folder);
     }
     ImGui::TextDisabled("%s selected", Plural(sel.size(), "file", "files").c_str());
     ImGui::Separator();
     if (ImGui::MenuItem(ICO_CHECK "  Stage", "Space", false, anyUnstaged)) Stage(st, sel);
     if (ImGui::MenuItem(ICO_CLOSE "  Unstage", "Space", false, anyStaged)) Unstage(st, sel);
     ImGui::Separator();
-    const char* discardLabel = anyDiscardable && allDiscardableAreAdds ? ICO_DISCARD "  Unmark for add (keep files)..."
-                                                                       : ICO_DISCARD "  Discard changes...";
+    const char* discardLabel = anyDiscardable && allDiscardableAreUnmarks ? ICO_DISCARD "  Unmark for add (keep files)..."
+                                                                          : ICO_DISCARD "  Discard changes...";
     if (ImGui::MenuItem(discardLabel, "Del", false, anyDiscardable)) RequestDiscard(st, sel);
-    if (anyNotOpened && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip(
-            "Files that aren't checked out can't be discarded here: restoring them needs\n"
-            "`p4 sync -f`, which Git4V never runs (it would silently overwrite your work).\n"
-            "Use P4V's \"Get Revision (force)\" if you really want to throw them away.");
+    const bool anyIgnorable = anyIgnoreFile || anyIgnoreExt || anyIgnoreDir;
+    if (ImGui::BeginMenu(ICO_CLOSE "  Add to .p4ignore", anyIgnorable)) {
+        if (ImGui::MenuItem("This file", nullptr, false, anyIgnoreFile)) AddToIgnore(st, sel, IgnoreScope::File);
+        if (ImGui::MenuItem("All files with this extension", nullptr, false, anyIgnoreExt))
+            AddToIgnore(st, sel, IgnoreScope::Extension);
+        if (ImGui::MenuItem("This folder", nullptr, false, anyIgnoreDir)) AddToIgnore(st, sel, IgnoreScope::Folder);
+        ImGui::EndMenu();
+    }
+    if (!anyIgnorable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("Only new files (not in Perforce yet) can be ignored.\n"
+                          "Files that are already in the depot aren't affected by .p4ignore.");
     }
     ImGui::Separator();
     const UiFile* focus = FindRow(st, st.focusKey);
