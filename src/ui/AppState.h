@@ -226,6 +226,7 @@ struct AppState {
     // First-run setup card (shown while the connection is failing).
     std::string setupPort, setupClient;      // text boxes
     bool setupInit = false;                  // boxes filled from the settings once
+    bool setupTried = false;                 // the user pressed Connect in the setup card (show errors only then)
     std::vector<WorkspaceInfo> workspaces;   // the user's workspaces, for step 3
     bool workspacesLoading = false, workspacesLoaded = false;
     std::string workspacesError;

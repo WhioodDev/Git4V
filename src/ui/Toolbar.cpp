@@ -523,6 +523,7 @@ void DrawConnectionCard(AppState& st) {
                 ImGui::BeginDisabled(Trim(st.setupPort).empty());
                 if (PrimaryButton(ICO_REFRESH "  Connect", ImVec2(Px(130), 0)) || (enter && !Trim(st.setupPort).empty())) {
                     st.p4Port = Trim(st.setupPort);
+                    st.setupTried = true;
                     SaveSettings(st);
                     Connect(st);
                 }
@@ -531,10 +532,11 @@ void DrawConnectionCard(AppState& st) {
                 if (ImGui::Button("Use P4V settings")) {
                     st.p4Port.clear();
                     st.setupPort.clear();
+                    st.setupTried = true;
                     SaveSettings(st);
                     Connect(st);
                 }
-                if (!st.connError.empty()) {
+                if (st.setupTried && st.conn == ConnState::Failed && !st.connError.empty()) {
                     ImGui::Dummy(ImVec2(0, Px(6)));
                     Wrapped(FirstLine(st.connError).c_str(), pal::Danger);
                 }
