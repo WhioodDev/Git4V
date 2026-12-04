@@ -435,10 +435,11 @@ static int SetupStep(const AppState& st) {
 static void StepRow(const AppState& st, int n, const char* label, int current) {
     const bool done = current == 0 || n < current;
     const bool now = n == current;
+    const float x0 = ImGui::GetCursorPosX();  // SameLine(offset) is from the window edge, not the padding
     ImGui::PushStyleColor(ImGuiCol_Text, done ? pal::Accent : now ? pal::TextPrimary : pal::TextMuted);
     ImGui::Text("%s", done ? ICO_CHECK : (n == 1 ? "1" : n == 2 ? "2" : "3"));
     ImGui::PopStyleColor();
-    ImGui::SameLine(Px(24));
+    ImGui::SameLine(x0 + Px(26));
     if (now) PushBold(st);
     ImGui::PushStyleColor(ImGuiCol_Text, now ? pal::TextPrimary : done ? pal::TextSecondary : pal::TextMuted);
     ImGui::TextUnformatted(label);
