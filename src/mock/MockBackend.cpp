@@ -197,7 +197,26 @@ public:
         Enqueue("p4 info (+ p4 client -o)", [this, cb]() {
             ConnectionInfo ci;
             Result r;
-            if (opts_.connectFails) {
+            if (opts_.firstRun && overridePort_.empty()) {
+                r.ok = false;
+                r.error = "Connect to server failed; check $P4PORT.\nP4PORT is not set.";
+            } else if (opts_.firstRun && !firstRunLoggedIn_) {
+                firstRunLoggedIn_ = true;  // "logs in" after the first Retry
+                r.ok = false;
+                r.error = "Not logged in - log in with P4V or run `p4 login`";
+                ci.serverAddress = overridePort_;
+                ci.user = kUser;
+                ci.loggedIn = false;
+            } else if (opts_.firstRun && overrideClient_ != kClient && overrideClient_ != "old_laptop_workspace") {
+                r.ok = false;
+                r.error = "Workspace '" + (overrideClient_.empty() ? std::string("*unknown*") : overrideClient_) +
+                          "' is not known to the server.";
+                ci.serverAddress = overridePort_;
+                ci.user = kUser;
+                ci.client = overrideClient_;
+                ci.loggedIn = true;
+                ci.clientValid = false;
+            } else if (opts_.connectFails) {
                 r.ok = false;
                 r.error = "Connect to server failed; check $P4PORT.\nTCP connect to ssl:perforce.buas.nl:1666 failed.";
             } else {
@@ -1264,6 +1283,7 @@ private:
     int nextChange_ = 2000;
     std::string clientOptions_;
     std::string overridePort_, overrideClient_;
+    bool firstRunLoggedIn_ = false;
     std::vector<MockFault> faults_;
 };
 

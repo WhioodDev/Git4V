@@ -12,6 +12,9 @@ struct MockOptions {
     int delayMs = 20;        // simulated server latency per command (on the worker thread)
     bool loggedIn = true;    // false -> Connect reports loggedIn=false
     bool connectFails = false;
+    // Demo of a fresh install: Connect fails until a server address is set, asks to log in once
+    // (the first Connect after the address is set), then needs a known workspace name.
+    bool firstRun = false;
     // Workspace Options reported by Connect (client spec). Tests flip "clobber" / "allwrite".
     std::string clientOptions = "noallwrite noclobber nocompress unlocked nomodtime normdir";
 };

@@ -16,6 +16,7 @@
 
 #include "app/App.h"
 #include "core/IP4Backend.h"
+#include "mock/MockBackend.h"
 #include <cstring>
 
 // Data
@@ -111,7 +112,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int)
 #ifdef GITP4_WITH_P4API
     if (!useMock) backend = gitp4::CreateP4Backend();
 #endif
-    if (!backend) backend = gitp4::CreateMockBackend();
+    if (!backend) {
+        gitp4::MockOptions mo;
+        mo.firstRun = lpCmdLine && wcsstr(lpCmdLine, L"--mock-firstrun") != nullptr;  // demo of the setup card
+        backend = gitp4::CreateMockBackendEx(mo);
+    }
     gitp4::App app(std::move(backend));
     g_app = &app;
     app.SetDpiScale(main_scale);
