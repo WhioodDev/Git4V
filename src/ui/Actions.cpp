@@ -707,6 +707,9 @@ void Connect(AppState& st) {
     st.pullOverlapLocal.clear();
     st.pullBlockedReason.clear();
     st.allWriteKnown = false;
+    st.workspaces.clear();
+    st.workspacesLoading = st.workspacesLoaded = false;
+    st.workspacesError.clear();
     st.history.clear();
     st.historyLoaded = st.historyLoading = st.historyRequested = false;
     st.rowsDirty = true;
@@ -717,6 +720,7 @@ void Connect(AppState& st) {
         if (s->epoch != ep) return;
         if (!r.ok) {
             s->conn = ConnState::Failed;
+            s->info = info;  // what we did learn (server, user, workspace valid?) drives the setup card
             s->connError = r.error.empty() ? "Could not connect to the Perforce server." : r.error;
             AddLog(*s, LogLine::Kind::Error, "Connect failed: " + s->connError);
             return;
@@ -881,6 +885,21 @@ static void StartRefreshes(AppState& st) {
             StartRefreshes(*s);
         });
     }
+}
+
+void LoadWorkspaces(AppState& st) {
+    if (st.workspacesLoading || st.workspacesLoaded) return;
+    st.workspacesLoading = true;
+    st.workspacesError.clear();
+    AppState* s = &st;
+    const int ep = st.epoch;
+    st.backend->ListWorkspaces([s, ep](const Result& r, std::vector<WorkspaceInfo> list) {
+        if (s->epoch != ep) return;
+        s->workspacesLoading = false;
+        s->workspacesLoaded = true;
+        s->workspaces = std::move(list);
+        if (!r.ok) s->workspacesError = FirstLine(r.error);
+    });
 }
 
 void RequestRefresh(AppState& st, int flags) {

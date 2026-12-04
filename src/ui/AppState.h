@@ -223,6 +223,12 @@ struct AppState {
     // Connection overrides from Settings (empty = use the P4V / `p4 set` environment).
     std::string p4Port;               // server address, e.g. ssl:perforce.example.com:1666
     std::string p4Client;             // workspace name
+    // First-run setup card (shown while the connection is failing).
+    std::string setupPort, setupClient;      // text boxes
+    bool setupInit = false;                  // boxes filled from the settings once
+    std::vector<WorkspaceInfo> workspaces;   // the user's workspaces, for step 3
+    bool workspacesLoading = false, workspacesLoaded = false;
+    std::string workspacesError;
     bool aiBusy = false;
     AiKeyStatus aiKey = AiKeyStatus::Unknown;  // result of the last "test key" (not persisted)
     std::string aiKeyMessage;

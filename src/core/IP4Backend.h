@@ -56,6 +56,9 @@ public:
     virtual void SetConnectionOverride(const std::string& port, const std::string& client) = 0;
 
     // ---- read-only ----------------------------------------------------------------
+    // p4 clients -u <user>: the user's workspaces (for the first-run setup). Needs a server
+    // connection and a login, but not a valid workspace.
+    virtual void ListWorkspaces(Callback<std::vector<WorkspaceInfo>> cb) = 0;
     // p4 opened (all changelists of this client) + fstat lock/other-open info.
     virtual void GetOpened(Callback<std::vector<FileEntry>> cb) = 0;
     // p4 reconcile -n -m on the whole client root: files changed on disk but NOT opened.

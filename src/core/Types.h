@@ -66,10 +66,18 @@ struct ConnectionInfo {
     std::string serverVersion;
     bool unicode = false;
     bool loggedIn = false;
+    bool clientValid = true;  // the workspace named by P4CLIENT exists on the server
     std::string ignoreFile;  // P4IGNORE value, e.g. ".p4ignore" or "p4ignore.txt;.gitignore" (';'-separated)
     // Workspace (client spec) Options field, read with `p4 client -o` at connect (read-only),
     // e.g. "noallwrite noclobber nocompress unlocked nomodtime normdir". Empty = unknown.
     std::string clientOptions;
+};
+
+// One workspace (client spec) of the user, from `p4 clients -u <user>`.
+struct WorkspaceInfo {
+    std::string name;
+    std::string root;
+    std::string host;  // the computer it was made for (empty = any)
 };
 
 struct SyncEntry {

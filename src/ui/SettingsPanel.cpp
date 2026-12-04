@@ -219,10 +219,10 @@ void DrawSettingsPanel(AppState& st) {
                 SaveSettings(st);
             }
         };
-        field("Server address", "##p4port", "ssl:perforce.example.com:1666 (empty = P4V / p4 set)", st.p4Port);
-        field("Workspace", "##p4client", "workspace name (empty = P4V / p4 set)", st.p4Client);
+        field("Server address", "##p4port", "ssl:host:1666", st.p4Port);
+        field("Workspace", "##p4client", "workspace name", st.p4Client);
         PushSmall();
-        TextMuted("Changes apply when you reconnect.");
+        TextMuted("Leave empty to use your P4V / `p4 set` settings. Changes apply when you reconnect.");
         PopFont();
         ImGui::Dummy(ImVec2(0, Px(2)));
     }

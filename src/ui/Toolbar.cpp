@@ -3,8 +3,11 @@
 #include <cmath>
 #include <cstdio>
 
+#include <cstdlib>
+#include <cfloat>
 #include "imgui.h"
 #include "imgui_internal.h"  // BeginViewportSideBar, BringWindowToDisplayFront
+#include "misc/cpp/imgui_stdlib.h"
 #include "ui/Actions.h"
 #include "ui/UiCommon.h"
 
@@ -421,8 +424,40 @@ void DrawToasts(AppState& st) {
     }
 }
 
-static bool IsNotLoggedIn(const AppState& st) {
-    return st.conn == ConnState::Failed && !st.info.serverAddress.empty() && !st.info.loggedIn;
+// Which part of the connection is missing: 1 = server, 2 = login, 3 = workspace, 0 = something else.
+static int SetupStep(const AppState& st) {
+    if (st.info.serverAddress.empty()) return 1;
+    if (!st.info.loggedIn) return 2;
+    if (!st.info.clientValid) return 3;
+    return 0;
+}
+
+static void StepRow(const AppState& st, int n, const char* label, int current) {
+    const bool done = current == 0 || n < current;
+    const bool now = n == current;
+    ImGui::PushStyleColor(ImGuiCol_Text, done ? pal::Accent : now ? pal::TextPrimary : pal::TextMuted);
+    ImGui::Text("%s", done ? ICO_CHECK : (n == 1 ? "1" : n == 2 ? "2" : "3"));
+    ImGui::PopStyleColor();
+    ImGui::SameLine(Px(24));
+    if (now) PushBold(st);
+    ImGui::PushStyleColor(ImGuiCol_Text, now ? pal::TextPrimary : done ? pal::TextSecondary : pal::TextMuted);
+    ImGui::TextUnformatted(label);
+    ImGui::PopStyleColor();
+    if (now) PopFont();
+}
+
+static void Wrapped(const char* text, const ImVec4& col) {
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, col);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+}
+
+static std::string ThisComputerName() {
+    const char* n = std::getenv("COMPUTERNAME");
+    if (!n) n = std::getenv("HOSTNAME");
+    return n ? std::string(n) : std::string();
 }
 
 void DrawConnectionCard(AppState& st) {
@@ -432,7 +467,7 @@ void DrawConnectionCard(AppState& st) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.42f),
                             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(Px(480), 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(Px(500), 0), ImGuiCond_Always);
     ImGui::SetNextWindowViewport(vp->ID);
     // NoFocusOnAppearing + NoNav: the card must not steal focus from the remembered tab.
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
@@ -452,36 +487,148 @@ void DrawConnectionCard(AppState& st) {
             PopFont();
             TextMuted("Reading your P4PORT / P4USER / P4CLIENT settings.");
         } else {
-            const bool notLoggedIn = IsNotLoggedIn(st);
+            const int step = SetupStep(st);
+            // The boxes start with what Settings already holds (or what the server told us).
+            if (!st.setupInit) {
+                st.setupInit = true;
+                st.setupPort = st.p4Port;
+                st.setupClient = st.p4Client;
+            }
             ImGui::PushFont(nullptr, 28.0f);
-            ImGui::TextColored(notLoggedIn ? pal::Warn : pal::Danger, ICO_DISCONNECTED);
+            ImGui::TextColored(step == 2 ? pal::Warn : pal::Accent, ICO_DISCONNECTED);
             ImGui::PopFont();
             ImGui::Dummy(ImVec2(0, Px(2)));
             PushBold(st, kFontTitle + 2.0f);
-            if (notLoggedIn) ImGui::Text("Not logged in to %s", st.info.serverAddress.c_str());
-            else ImGui::TextUnformatted("Can't reach Perforce");
+            ImGui::TextUnformatted(step == 0 ? "Can't reach Perforce" : "Let's connect to Perforce");
             PopFont();
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::PushStyleColor(ImGuiCol_Text, pal::TextSecondary);
-            if (notLoggedIn)
-                ImGui::TextUnformatted("Git4V never asks for your password. Log in with P4V or run `p4 login` in a "
-                                       "terminal, then click Retry.");
-            else
-                ImGui::TextUnformatted(FirstLine(st.connError).c_str());
-            ImGui::PopStyleColor();
-            ImGui::PopTextWrapPos();
-            ImGui::Dummy(ImVec2(0, Px(6)));
-            if (PrimaryButton(ICO_REFRESH "  Retry", ImVec2(Px(110), 0))) Connect(st);
-            ImGui::SameLine();
-            if (ImGui::Button(ICO_COPY "  Copy p4 login command")) {
-                std::string cmd = "p4";
-                if (!st.info.serverAddress.empty()) cmd += " -p " + st.info.serverAddress;
-                if (!st.info.user.empty()) cmd += " -u " + st.info.user;
-                cmd += " login";
-                ImGui::SetClipboardText(cmd.c_str());
-                ShowToast(st, "Copied: " + cmd);
+            if (step != 0) {
+                ImGui::Dummy(ImVec2(0, Px(4)));
+                StepRow(st, 1, "Server", step);
+                StepRow(st, 2, "Log in", step);
+                StepRow(st, 3, "Workspace", step);
+                ImGui::Dummy(ImVec2(0, Px(6)));
+                ImGui::Separator();
+                ImGui::Dummy(ImVec2(0, Px(6)));
             }
-            ImGui::Dummy(ImVec2(0, Px(4)));
+
+            if (step == 1) {
+                Wrapped("Which Perforce server do you use? In P4V it's the Server box under Connection > Open Connection.",
+                        pal::TextSecondary);
+                ImGui::Dummy(ImVec2(0, Px(4)));
+                ImGui::SetNextItemWidth(-1);
+                const bool enter = ImGui::InputTextWithHint("##setupport", "ssl:perforce.example.com:1666", &st.setupPort,
+                                                            ImGuiInputTextFlags_EnterReturnsTrue);
+                ImGui::Dummy(ImVec2(0, Px(4)));
+                ImGui::BeginDisabled(Trim(st.setupPort).empty());
+                if (PrimaryButton(ICO_REFRESH "  Connect", ImVec2(Px(130), 0)) || (enter && !Trim(st.setupPort).empty())) {
+                    st.p4Port = Trim(st.setupPort);
+                    SaveSettings(st);
+                    Connect(st);
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                if (ImGui::Button("Use P4V settings")) {
+                    st.p4Port.clear();
+                    st.setupPort.clear();
+                    SaveSettings(st);
+                    Connect(st);
+                }
+                if (!st.connError.empty()) {
+                    ImGui::Dummy(ImVec2(0, Px(6)));
+                    Wrapped(FirstLine(st.connError).c_str(), pal::Danger);
+                }
+            } else if (step == 2) {
+                ImGui::Text("Connected to %s", st.info.serverAddress.c_str());
+                ImGui::Dummy(ImVec2(0, Px(2)));
+                Wrapped("Now log in. Git4V never asks for your password: log in with P4V, or run the command below in a "
+                        "terminal, then click Retry.", pal::TextSecondary);
+                ImGui::Dummy(ImVec2(0, Px(6)));
+                if (PrimaryButton(ICO_REFRESH "  Retry", ImVec2(Px(110), 0))) Connect(st);
+                ImGui::SameLine();
+                if (ImGui::Button(ICO_COPY "  Copy p4 login command")) {
+                    std::string cmd = "p4";
+                    if (!st.info.serverAddress.empty()) cmd += " -p " + st.info.serverAddress;
+                    if (!st.info.user.empty()) cmd += " -u " + st.info.user;
+                    cmd += " login";
+                    ImGui::SetClipboardText(cmd.c_str());
+                    ShowToast(st, "Copied: " + cmd);
+                }
+            } else if (step == 3) {
+                LoadWorkspaces(st);
+                if (!st.info.client.empty() && st.info.client != "*unknown*")
+                    Wrapped(("The workspace \"" + st.info.client + "\" doesn't exist on this server.").c_str(), pal::Warn);
+                Wrapped("Pick the workspace you use for this project (the folder where your files live). In P4V it's the "
+                        "Workspace box under Connection > Open Connection.", pal::TextSecondary);
+                ImGui::Dummy(ImVec2(0, Px(6)));
+                if (st.workspacesLoading) {
+                    Spinner(ImGui::GetFontSize() * 0.45f, 2.0f);
+                    ImGui::SameLine(0, Px(10));
+                    TextMuted("Looking up your workspaces...");
+                } else if (!st.workspaces.empty()) {
+                    const std::string me = ThisComputerName();
+                    auto sameHost = [&](const WorkspaceInfo& w) {
+                        if (me.empty() || w.host.empty()) return false;
+                        return NormPath(w.host) == NormPath(me);
+                    };
+                    // Workspaces made for this computer first.
+                    std::vector<const WorkspaceInfo*> order;
+                    for (const auto& w : st.workspaces)
+                        if (sameHost(w)) order.push_back(&w);
+                    const size_t mine = order.size();
+                    for (const auto& w : st.workspaces)
+                        if (!sameHost(w)) order.push_back(&w);
+                    const float rowH = std::floor(ImGui::GetTextLineHeight() * 2.0f + Px(10));
+                    const float listH = std::min(rowH * static_cast<float>(order.size()), rowH * 5.0f) + Px(8);
+                    if (ImGui::BeginChild("##wslist", ImVec2(0, listH), ImGuiChildFlags_Borders)) {
+                        for (size_t i = 0; i < order.size(); ++i) {
+                            const WorkspaceInfo& w = *order[i];
+                            ImGui::PushID(static_cast<int>(i));
+                            const ImVec2 p = ImGui::GetCursorScreenPos();
+                            if (ImGui::Selectable("##ws", false, 0, ImVec2(0, rowH - Px(2)))) {
+                                st.p4Client = w.name;
+                                st.setupClient = w.name;
+                                SaveSettings(st);
+                                Connect(st);
+                            }
+                            ImDrawList* dl = ImGui::GetWindowDrawList();
+                            const float pad = Px(8);
+                            dl->AddText(ImVec2(p.x + pad, p.y + Px(3)), ImGui::GetColorU32(pal::TextPrimary), w.name.c_str());
+                            std::string sub = w.root.empty() ? std::string("-") : w.root;
+                            if (i < mine) sub += "   (this computer)";
+                            dl->AddText(ImVec2(p.x + pad, p.y + Px(3) + ImGui::GetTextLineHeight()),
+                                        ImGui::GetColorU32(i < mine ? pal::Accent : pal::TextMuted), sub.c_str());
+                            ImGui::PopID();
+                        }
+                    }
+                    ImGui::EndChild();
+                } else {
+                    TextMuted(st.workspacesError.empty() ? "No workspaces found for your user."
+                                                         : ("Couldn't list workspaces: " + st.workspacesError).c_str());
+                }
+                ImGui::Dummy(ImVec2(0, Px(6)));
+                TextMuted("Or type the name:");
+                ImGui::SetNextItemWidth(-Px(120));
+                const bool enter = ImGui::InputTextWithHint("##setupclient", "workspace name", &st.setupClient,
+                                                            ImGuiInputTextFlags_EnterReturnsTrue);
+                ImGui::SameLine();
+                ImGui::BeginDisabled(Trim(st.setupClient).empty());
+                if (PrimaryButton(ICO_REFRESH "  Connect", ImVec2(-FLT_MIN, 0)) || (enter && !Trim(st.setupClient).empty())) {
+                    st.p4Client = Trim(st.setupClient);
+                    SaveSettings(st);
+                    Connect(st);
+                }
+                ImGui::EndDisabled();
+            } else {
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::PushStyleColor(ImGuiCol_Text, pal::TextSecondary);
+                ImGui::TextUnformatted(FirstLine(st.connError).c_str());
+                ImGui::PopStyleColor();
+                ImGui::PopTextWrapPos();
+                ImGui::Dummy(ImVec2(0, Px(6)));
+                if (PrimaryButton(ICO_REFRESH "  Retry", ImVec2(Px(110), 0))) Connect(st);
+            }
+
+            ImGui::Dummy(ImVec2(0, Px(6)));
             ImGui::PushStyleColor(ImGuiCol_Text, pal::TextMuted);
             const bool details = ImGui::TreeNodeEx("Details", ImGuiTreeNodeFlags_SpanLabelWidth);
             ImGui::PopStyleColor();
@@ -491,7 +638,8 @@ void DrawConnectionCard(AppState& st) {
                 ImGui::TextUnformatted(st.connError.c_str());
                 ImGui::Spacing();
                 ImGui::TextUnformatted("Git4V uses your normal Perforce settings (P4PORT, P4USER, P4CLIENT from P4V or "
-                                       "`p4 set`). It never asks for your password: log in with P4V or `p4 login`.");
+                                       "`p4 set`) unless you set a server or workspace here or in Settings. It never "
+                                       "asks for your password.");
                 ImGui::PopStyleColor();
                 ImGui::PopTextWrapPos();
                 ImGui::TreePop();

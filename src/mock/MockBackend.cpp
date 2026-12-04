@@ -184,6 +184,15 @@ public:
         overrideClient_ = client;
     }
 
+    void ListWorkspaces(Callback<std::vector<WorkspaceInfo>> cb) override {
+        Enqueue(std::string("p4 clients -u ") + kUser, [cb, this]() {
+            std::vector<WorkspaceInfo> v;
+            v.push_back({kClient, "F:\\BUAS\\Perforce", "MOCK-PC"});
+            v.push_back({"old_laptop_workspace", "D:\\work\\p4", "OLD-LAPTOP"});
+            return Deliver(cb, Result{}, v);
+        });
+    }
+
     void Connect(Callback<ConnectionInfo> cb) override {
         Enqueue("p4 info (+ p4 client -o)", [this, cb]() {
             ConnectionInfo ci;

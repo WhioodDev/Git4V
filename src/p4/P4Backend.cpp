@@ -439,6 +439,7 @@ public:
                 r.error += "Not logged in - log in with P4V or run `p4 login`";
                 for (auto& e : login.errors) r.warnings.push_back(e);
             }
+            info_.clientValid = clientValid_;
             if (info_.loggedIn && clientValid_) {
                 // Read-only: the workspace Options (allwrite/clobber decide how safe Pull and
                 // Unstash are). P4API-CHECK: tagged `client -o` has an "Options" field.
@@ -454,6 +455,25 @@ public:
     }
 
     // ---- read-only ----------------------------------------------------------------
+    void ListWorkspaces(Callback<std::vector<WorkspaceInfo>> cb) override {
+        Enqueue([this, cb] {
+            std::vector<WorkspaceInfo> list;
+            std::string err;
+            if (!EnsureConnected(err)) { Deliver(cb, ErrorResult(err), list); return; }
+            if (info_.user.empty()) { Deliver(cb, ErrorResult("No Perforce user known"), list); return; }
+            CmdOutput out = RunCmd("clients", {"-u", info_.user}, true);
+            for (auto& d : out.stats) {
+                if (!Has(d, "client")) continue;
+                WorkspaceInfo w;
+                w.name = Get(d, "client");
+                w.root = Get(d, "Root");
+                w.host = Get(d, "Host");
+                list.push_back(std::move(w));
+            }
+            Deliver(cb, ToResult(out), std::move(list));
+        }, FailWith(cb));
+    }
+
     void GetOpened(Callback<std::vector<FileEntry>> cb) override {
         Enqueue([this, cb] {
             std::vector<FileEntry> files;

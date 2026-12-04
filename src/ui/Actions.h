@@ -16,6 +16,7 @@ void ShowToast(AppState& st, const std::string& text, bool error = false);
 
 // ---- connection / refresh (read-only) --------------------------------------------------
 void Connect(AppState& st);
+void LoadWorkspaces(AppState& st);              // read-only: p4 clients -u <user> (setup step 3)
 void RequestRefresh(AppState& st, int flags);   // RefreshFlags
 void RebuildRows(AppState& st);
 void LoadHistory(AppState& st);                 // GetSubmittedChanges(historyMax)
